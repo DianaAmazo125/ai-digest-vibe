@@ -28,6 +28,14 @@ def timeweb_verify():
         return content, 200, {'Content-Type': 'text/plain; charset=utf-8'}
     return 'Not found', 404
 
+@app.route('/yandex_851cea0e12126c27.html')
+def yandex_verify():
+    """Подтверждение прав на сайт для Яндекс.Вебмастера"""
+    html = (
+        '<html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">'
+        '</head><body>Verification: 851cea0e12126c27</body></html>'
+    )
+    return Response(html, mimetype='text/html; charset=utf-8')
 
 @app.route('/robots.txt')
 def robots_txt():
