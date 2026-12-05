@@ -1,49 +1,22 @@
 import os
 import json
-from flask import Flask, render_template, request
+from flask import Flask, render_template, request, Response, abort, url_for
 from dotenv import load_dotenv
 
-# Подгружаем переменные окружения из .env (в первую очередь SECRET_KEY)
 load_dotenv()
 
 app = Flask(__name__)
-# Секретный ключ берём из окружения. Значение по умолчанию — только для локальной отладки.
 app.secret_key = os.getenv("SECRET_KEY", "dev-secret-key")
+
 
 def load_digest_data():
     """Загружает список нейросетей из JSON-файла-базы данных"""
     json_path = os.path.join(app.root_path, 'data.json')
-    
-    # Если файла еще нет или он пустой, отдаем базовый каркас для теста
     if not os.path.exists(json_path) or os.path.getsize(json_path) == 0:
-        default_data = [
-            {
-                "id": 1,
-                "title": "Telegram-бот @amazo_first_bot",
-                "desc": "Коммерческий MVP-ассистент для автоматизации бизнес-процессов на заказ.",
-                "tag": "bots",
-                "tag_name": "Боты",
-                "cpa_url": "https://t.me",
-                "affiliate_url": "",
-                "erid": ""
-            },
-            {
-                "id": 2,
-                "title": "Генератор Glassmorphism",
-                "desc": "Инструмент для создания космических CSS-эффектов матового стекла.",
-                "tag": "design",
-                "tag_name": "Дизайн",
-                "cpa_url": "#",
-                "affiliate_url": "",
-                "erid": ""
-            }
-        ]
-        with open(json_path, 'w', encoding='utf-8') as f:
-            json.dump(default_data, f, ensure_ascii=False, indent=4)
-        return default_data
-
+        return []
     with open(json_path, 'r', encoding='utf-8') as f:
         return json.load(f)
+
 
 @app.route('/b238bb2c00da1224d5d7d3f2dd896277.txt')
 def timeweb_verify():
@@ -55,20 +28,76 @@ def timeweb_verify():
         return content, 200, {'Content-Type': 'text/plain; charset=utf-8'}
     return 'Not found', 404
 
+
+@app.route('/robots.txt')
+def robots_txt():
+    """Правила индексации для Яндекса и Google"""
+    sitemap_url = url_for('sitemap_xml', _external=True)
+    lines = [
+        "User-agent: *",
+        "Allow: /",
+        f"Sitemap: {sitemap_url}"
+    ]
+    return Response("\n".join(lines), mimetype='text/plain; charset=utf-8')
+
+
+@app.route('/sitemap.xml')
+def sitemap_xml():
+    """Динамическая карта сайта для поисковых систем"""
+    cards = load_digest_data()
+    pages = [
+        {"loc": url_for('index', _external=True), "priority": "1.0", "changefreq": "daily"},
+        {"loc": url_for('start', _external=True), "priority": "0.9", "changefreq": "weekly"},
+    ]
+    for card in cards:
+        pages.append({
+            "loc": url_for('tool_detail', tool_id=card['id'], _external=True),
+            "priority": "0.8",
+            "changefreq": "weekly"
+        })
+
+        xml_items = ['<?xml version="1.0" encoding="UTF-8"?>',
+                 '<urlset xmlns="http://' + 'www.sitemaps.org/schemas/sitemap/0.9">']
+
+    for page in pages:
+        xml_items.append(
+            f"  <url>\n"
+            f"    <loc>{page['loc']}</loc>\n"
+            f"    <changefreq>{page['changefreq']}</changefreq>\n"
+            f"    <priority>{page['priority']}</priority>\n"
+            f"  </url>"
+        )
+    xml_items.append('</urlset>')
+    return Response("\n".join(xml_items), mimetype='application/xml; charset=utf-8')
+
+
+@app.route('/tool/<int:tool_id>')
+def tool_detail(tool_id):
+    """Отдельная SEO-страница для каждой нейросети или курса"""
+    cards = load_digest_data()
+    card = next((c for c in cards if c.get('id') == tool_id), None)
+    if not card:
+        abort(404)
+
+    related = [
+        c for c in cards
+        if c.get('tag') == card.get('tag') and c.get('id') != tool_id
+    ][:3]
+
+    return render_template('tool.html', card=card, related=related)
+
+
 @app.route('/start')
 def start():
     """Посадочная страница «Маршрут старта»"""
     return render_template('start.html')
 
+
 @app.route('/')
 def index():
-    # Загружаем динамические карточки из data.json
     cards = load_digest_data()
-
-    # Считаем общее количество для нашего JS-счетчика
     total_cards = len(cards)
 
-    # Собираем список категорий для кнопок-фильтров (без дублей, в порядке карточек)
     tag_names = []
     for card in cards:
         name = card.get("tag_name") or card.get("tag")
@@ -81,6 +110,7 @@ def index():
         total_cards=total_cards,
         tag_names=tag_names
     )
+
 
 if __name__ == '__main__':
     app.run(debug=True)
